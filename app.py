@@ -34,7 +34,7 @@ def plan(activities, palette, climate, style, days, laundry, bag, presentation):
     packing += [('Underwear',interval,.06),('Socks',interval,.05),('Sleepwear',1,.25),('Toiletries and essentials allowance',1,.8)]
     weight=sum(q*w for _,q,w in packing)
     return items,outfits,packing,weight
-with st.form('trip'):
+with st.form('trip_form'):
     x,y=st.columns(2)
     with x:
         destination=st.text_input('Destination','Lisbon')
