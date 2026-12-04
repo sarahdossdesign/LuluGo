@@ -94,7 +94,7 @@ if 'trip' in st.session_state:
                         headers={'Api-Key':api_key},
                         json={
                             'prompt':prompt,
-                            'rendering_speed':'TURBO',
+                            'rendering_speed':'QUALITY',
                             'aspect_ratio':'4x5',
                             'magic_prompt':'OFF'
                         },
