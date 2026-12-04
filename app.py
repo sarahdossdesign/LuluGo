@@ -80,11 +80,11 @@ if 'trip' in st.session_state:
         elif not hmac.compare_digest(entered.encode(),access.encode()): st.error('Incorrect demo password. Please try again.')
         elif not api_key: st.error('Configure IDEOGRAM_API_KEY in app secrets.')
         elif st.session_state.get('image_count',0)>=5: st.warning('Five image limit reached for this session.')
+        else:
             prompt=f'Premium athletic travel editorial fashion flat lay, lululemon-inspired, {presentation}, {style} aesthetic, for {act} in {destination}, {climate} climate. Show exactly these garments: '+', '.join(items[k] for k in outfits[act])+'. Clean light background, realistic fabrics, no text, no additional garments.'
-            try:
-                with st.spinner('Creating your outfit…'):
+            try: 
                     st.session_state.image_count=st.session_state.get('image_count',0)+1
-                    r=requests.post('https://api.ideogram.ai/v1/ideogram-v3/generate',headers={'Api-Key':os.environ['IDEOGRAM_API_KEY']},data={'prompt':prompt,'rendering_speed':'TURBO','aspect_ratio':'4x5','magic_prompt':'OFF'},timeout=100)
+headers={'Api-Key':api_key}
                     if r.status_code!=200: st.error(f'Ideogram returned HTTP {r.status_code}. Check API credits, key and availability.')
                     else:
                         url=r.json()['data'][0]['url']; img=requests.get(url,timeout=30); img.raise_for_status(); st.session_state.visual=(act,img.content)
