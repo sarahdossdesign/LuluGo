@@ -72,14 +72,14 @@ if 'trip' in st.session_state:
     st.subheader('Ideogram lookbook')
     act=st.selectbox('Choose an activity to visualize',list(outfits))
     st.caption('One paid API image per click. AI visualizations, not verified lululemon product photographs. Colours and availability are illustrative.')
-        access=str(st.secrets.get('DEMO_PASSWORD',''))
+    access=str(st.secrets.get('DEMO_PASSWORD',os.getenv('DEMO_PASSWORD','')))
+    api_key=str(st.secrets.get('IDEOGRAM_API_KEY',os.getenv('IDEOGRAM_API_KEY','')))
     entered=st.text_input('Demo access code',type='password') if access else ''
-           if not access: st.error('Demo password missing from Streamlit Secrets.')
-        elif entered != access: st.error('Incorrect demo password. Please try again.')
-        if not access or not hmac.compare_digest(entered,access): st.error('Image generation requires the owner’s demo access code. Configure DEMO_PASSWORD in app secrets.')
-        elif not os.getenv('IDEOGRAM_API_KEY'): st.error('Configure IDEOGRAM_API_KEY in app secrets.')
+    if st.button('Generate outfit image',type='primary'):
+        if not access: st.error('Demo password missing from Streamlit Secrets.')
+        elif not hmac.compare_digest(entered.encode(),access.encode()): st.error('Incorrect demo password. Please try again.')
+        elif not api_key: st.error('Configure IDEOGRAM_API_KEY in app secrets.')
         elif st.session_state.get('image_count',0)>=5: st.warning('Five image limit reached for this session.')
-        else:
             prompt=f'Premium athletic travel editorial fashion flat lay, lululemon-inspired, {presentation}, {style} aesthetic, for {act} in {destination}, {climate} climate. Show exactly these garments: '+', '.join(items[k] for k in outfits[act])+'. Clean light background, realistic fabrics, no text, no additional garments.'
             try:
                 with st.spinner('Creating your outfit…'):
