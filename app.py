@@ -92,7 +92,7 @@ if 'trip' in st.session_state:
                     r=requests.post(
                         'https://api.ideogram.ai/v1/ideogram-v3/generate',
                         headers={'Api-Key':api_key},
-                        data={
+                        json={
                             'prompt':prompt,
                             'rendering_speed':'TURBO',
                             'aspect_ratio':'4x5',
