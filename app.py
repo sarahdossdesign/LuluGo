@@ -1,5 +1,6 @@
 import streamlit as st
-import requests, os, hmac, hashlib
+import requests, os, hmac, hashlib, base64
+from pathlib import Path
 from datetime import date, timedelta
 from urllib.parse import quote_plus
 from io import BytesIO
@@ -7,32 +8,18 @@ from PIL import Image
 
 st.set_page_config(page_title='LuluGo | The Travel Edit',page_icon='🧳',layout='wide')
 st.markdown("""<style>
-.stApp {background:#fff; color:#202020;}
-.block-container {max-width:1200px;padding-top:3rem;padding-bottom:5rem;}
-h1,h2,h3 {font-family:Arial,Helvetica,sans-serif;letter-spacing:-.045em;color:#202020;}
-.stMarkdown p {line-height:1.55;}
-[data-testid="stForm"], [data-testid="stVerticalBlockBorderWrapper"] {border-radius:2px;}
-.stButton button,.stDownloadButton button,[data-testid="stFormSubmitButton"] button {border-radius:3px;min-height:48px;font-weight:700;letter-spacing:.025em;}
-button[kind="primary"] {background:#d31334;color:white;border-color:#d31334;}
-button[kind="primary"]:hover {background:#a90e28;border-color:#a90e28;color:white;}
-[data-testid="stMetric"] {background:#f6f5f2;padding:18px;border-radius:0;}
-.lg-nav {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ddd;padding:0 0 20px;gap:16px;flex-wrap:wrap;}
-.lg-wordmark {font-size:28px;font-weight:800;letter-spacing:-2px;color:#222;}
-.lg-wordmark span {color:#d31334;}
-.lg-nav a {color:#222;text-decoration:none;font-size:13px;font-weight:600;}
-.lg-hero {background:#efede7;padding:clamp(28px,6vw,76px);margin:24px 0 18px;}
-.lg-kicker {font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;}
-.lg-hero h1 {font-size:clamp(36px,6vw,72px);line-height:1.02;margin:18px 0;max-width:750px;}
-.lg-hero p {font-size:18px;max-width:580px;}
-.lg-steps {display:flex;flex-wrap:wrap;gap:16px;font-size:12px;font-weight:700;border-bottom:1px solid #ddd;padding:16px 0;margin-bottom:22px;}
-</style>
-<div class="lg-nav"><div class="lg-wordmark">lulu<span>go</span></div><div class="lg-kicker">The travel edit</div><a href="https://shop.lululemon.com/" target="_blank" rel="noopener noreferrer">Explore lululemon ↗</a></div>
-<div class="lg-hero"><div class="lg-kicker">Made for wherever life takes you</div><h1>Wherever you go,<br>move your way.</h1><p>Discover versatile pieces, curate your travel capsule and picture yourself in your next destination.</p><div class="lg-kicker">Personalized styling · Powered by Ideogram</div></div>
-<div class="lg-steps"><span>01 / Plan</span><span>02 / Colour</span><span>03 / Curate</span><span>04 / Visualize</span><span>05 / Pack</span></div>
-""",unsafe_allow_html=True)
-st.caption('Independent design concept, not affiliated with lululemon. Product families and suggested colours are not live inventory.')
-st.header('Tell us where you’re headed.')
-st.write('A few details help us build a wardrobe that moves with you.')
+.block-container {max-width:1180px;padding:2rem 1.5rem 2rem;}
+h1,h2,h3 {letter-spacing:-.035em;}
+[data-testid="stForm"] {border:0;padding:0;}
+.stButton button,.stFormSubmitButton button,.stDownloadButton button {min-height:44px;border-radius:3px;font-weight:700;}
+.lg-nav {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ddd;padding:0 0 10px;margin-bottom:12px;}
+.lg-hero {position:relative;overflow:hidden;background:#e8e2d8;border-radius:3px;}
+.lg-hero img {width:100%;height:clamp(240px,43vh,420px);object-fit:cover;display:block;}
+.lg-copy {padding:16px 18px;background:#f5f2ed;color:#202020;}
+.lg-copy h1 {font-size:clamp(27px,3vw,42px);line-height:1.04;margin:4px 0 8px;padding:0;}
+.lg-copy p {margin:0;font-size:15px;}
+@media(max-width:768px){.block-container{padding:1rem .9rem 2rem!important;} .lg-hero img{height:220px;} div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;} div[data-testid="stColumn"]{min-width:min(100%,240px)!important;} .stFormSubmitButton button{width:100%;}}
+</style><div class="lg-nav"><strong style="font-size:26px;letter-spacing:-1px">lulu<span style="color:#D31334">go.</span></strong><small>THE TRAVEL EDIT · Powered by Ideogram</small></div>""",unsafe_allow_html=True)
 PALETTES={'Neutral':['#E9DFCE','#A38D80','#202020'],'Coastal':['#FFFFFF','#233B59','#D4C0A0'],'Earth tones':['#E9DFCE','#788064','#624638'],'Bold':['#FFFFFF','#2454C6','#762C43'],'Monochrome':['#FFFFFF','#555555','#202020'],'Custom':['#E9DFCE','#A38D80','#202020']}
 RULES={'Airport & transit':['top','pants','walk','layer'],'Sightseeing':['top','pants','walk'],'Running':['active','shorts','runshoe'],'Hiking':['active','pants','hike'],'Yoga & Pilates':['top','studio','walk'],'Gym & fitness':['active','studio','runshoe'],'Coffee & brunch':['top','pants','walk','layer'],'Beach & resort':['top','shorts','sandals','swim'],'Shopping':['top','pants','walk'],'Casual dining':['top','pants','walk','layer']}
 CAT={
@@ -47,40 +34,56 @@ CAT={
  'rain':(['Rain Rebel Jacket'],['Waterproof Rain Jacket'])}
 OWN={'walk':'Walking sneakers','runshoe':'Running shoes','hike':'Hiking shoes','sandals':'Sandals','swim':'Swimwear'}
 WEIGHT={'top':.18,'pants':.45,'active':.18,'shorts':.2,'studio':.25,'layer':.55,'warm':.6,'coat':.9,'rain':.25,'walk':.65,'runshoe':.6,'hike':.9,'sandals':.35,'swim':.15}
-with st.form('trip_form'):
-    a,b=st.columns(2)
-    with a:
+hero, planner=st.columns([1,1],gap='large')
+with hero:
+    asset=Path(__file__).parent/'hero.jpg'
+    encoded=base64.b64encode(asset.read_bytes()).decode() if asset.exists() else ''
+    image_tag=f'<img src="data:image/jpeg;base64,{encoded}" alt="AI travel wardrobe styling preview">' if encoded else ''
+    st.markdown('<div class="lg-hero">'+image_tag+'<div class="lg-copy"><small>PACK LESS. EXPERIENCE MORE.</small><h1>Wherever you go,<br>move your way.</h1><p>Curate your travel wardrobe. See yourself there.</p></div></div>',unsafe_allow_html=True)
+with planner:
+    st.subheader('Create your travel edit')
+    with st.form('trip_form'):
         destination=st.text_input('Destination','Lisbon',max_chars=120)
-        start=st.date_input('Departure',date.today()+timedelta(days=7))
-        days=st.slider('Trip length (days)',1,30,7)
-        climate=st.selectbox('Expected climate',['Warm','Cool / rainy','Cold'])
+        a,b=st.columns(2)
+        days=a.number_input('Days',1,30,7)
+        presentation=b.selectbox('Shop',['Womenswear','Menswear','Unisex'])
         activities=st.multiselect('Activities',list(RULES),default=['Sightseeing','Coffee & brunch','Airport & transit'])
-    with b:
-        presentation=st.selectbox('Fashion category',['Womenswear','Menswear','Unisex'])
-        style=st.selectbox('Fashion aesthetic',['Minimalist','Quiet luxury','Classic','Streetwear','Bohemian','Sporty'])
-        bag=st.selectbox('Baggage',['Personal item','Carry-on','Checked luggage'])
-        laundry=st.checkbox('Laundry available every four days')
-    submitted=st.form_submit_button('Build my travel wardrobe',type='primary')
+        a,b=st.columns(2)
+        palette_choice=a.selectbox('Colour palette',list(PALETTES))
+        bag=b.selectbox('Baggage',['Carry-on','Personal item','Checked luggage'])
+        with st.expander('More trip preferences'):
+            start=st.date_input('Departure',date.today()+timedelta(days=7))
+            climate=st.selectbox('Expected climate',['Warm','Cool / rainy','Cold'])
+            style=st.selectbox('Fashion aesthetic',['Minimalist','Quiet luxury','Classic','Streetwear','Bohemian','Sporty'])
+            laundry=st.checkbox('Laundry available every four days')
+        submitted=st.form_submit_button('Create my travel edit',type='primary',use_container_width=True)
+with planner:
+    with st.expander('See yourself there — add your photo', expanded=False):
+        photo=st.file_uploader('Your full-body photo (optional)',type=['jpg','jpeg','png','webp'],key='personal_photo')
+        consent=st.checkbox('I am an adult, this is my own photo, and I consent to sending it to Ideogram. Source images may be saved to the API account.',key='personal_consent')
+        st.caption('Use a clothed, well-lit photo. AI styling is not a fit prediction.')
+st.caption('Independent concept · Suggested products and colours are not live inventory. AI styling previews.')
 if submitted:
     if not destination.strip() or not activities: st.error('Enter a destination and select activities.')
     else:
         st.session_state.trip=(destination,start,days,climate,activities,presentation,style,bag,laundry)
         st.session_state.trip_id=st.session_state.get('trip_id',0)+1
         st.session_state.gallery={}
+        st.session_state.initial_palette=palette_choice
 if 'trip' not in st.session_state: st.stop()
 destination,start,days,climate,activities,presentation,style,bag,laundry=st.session_state.trip
 prefix=str(st.session_state.trip_id)
 st.header(f'Your {destination} travel edit')
 st.caption(f'{days} days · {start} · {style} · {bag}')
-st.subheader('01 / Find your colour story')
-palette=st.selectbox('Colour palette',list(PALETTES),key=prefix+'palette')
-colors=PALETTES[palette].copy()
-cols=st.columns(3)
-for i,col in enumerate(cols):
-    with col:
-        if palette=='Custom': colors[i]=st.color_picker(f'Colour {i+1}',colors[i],key=prefix+f'custom{i}')
-        st.markdown(f'<div style="background:{colors[i]};height:42px;border:1px solid #ccc;border-radius:8px"></div>',unsafe_allow_html=True)
-        st.caption(colors[i])
+with st.expander('Colour story'):
+    palette=st.selectbox('Colour palette',list(PALETTES),index=list(PALETTES).index(st.session_state.get('initial_palette','Neutral')),key=prefix+'palette')
+    colors=PALETTES[palette].copy()
+    cols=st.columns(3)
+    for i,col in enumerate(cols):
+        with col:
+            if palette=='Custom': colors[i]=st.color_picker(f'Colour {i+1}',colors[i],key=prefix+f'custom{i}')
+            st.markdown(f'<div style="background:{colors[i]};height:42px;border:1px solid #ccc;border-radius:8px"></div>',unsafe_allow_html=True)
+            st.caption(colors[i])
 outfits={}
 for act in activities:
     keys=RULES[act].copy()
@@ -88,23 +91,23 @@ for act in activities:
     elif climate=='Cool / rainy': keys+=['rain']
     outfits[act]=list(dict.fromkeys(keys))
 used=list(dict.fromkeys(k for keys in outfits.values() for k in keys))
-st.subheader('02 / Make it yours')
-st.caption('Keep, swap or remove pieces. Choose a suggested colour for each. Links open product searches, not verified SKU pages.')
-selected={}; refs={}
-for k in used:
-    choices=([OWN[k]] if k in OWN else list(dict.fromkeys(CAT[k][0]+CAT[k][1])) if presentation=='Unisex' else CAT[k][int(presentation=='Menswear')])
-    with st.container(border=True):
-        a,b,c=st.columns([1,3,2])
-        keep=a.checkbox('Pack',True,key=prefix+k+'keep')
-        name=b.selectbox('Product',choices,key=prefix+k+'name')
-        color=c.selectbox('Colour',colors,index=0 if k in ['top','active'] else 1 if k in ['pants','shorts','warm'] else 2,key=prefix+k+'color'+palette+repr(colors))
-        if k not in OWN: st.markdown('[Explore product at lululemon](https://shop.lululemon.com/search?Ntt='+quote_plus(name)+')')
-        else: st.caption('From your own wardrobe')
-        if keep:
-            selected[k]=f'{name} in colour {color}'
-            with st.expander('Optional actual product reference photo'):
-                upload=st.file_uploader('Upload an authorized product photo',type=['jpg','jpeg','png','webp'],key=prefix+k+'ref'+name+color)
-                if upload: refs[k]=upload
+with st.expander('Curate your wardrobe'):
+    st.caption('Keep, swap or remove pieces. Choose a suggested colour for each. Links open product searches, not verified SKU pages.')
+    selected={}; refs={}
+    for k in used:
+        choices=([OWN[k]] if k in OWN else list(dict.fromkeys(CAT[k][0]+CAT[k][1])) if presentation=='Unisex' else CAT[k][int(presentation=='Menswear')])
+        with st.container(border=True):
+            a,b,c=st.columns([1,3,2])
+            keep=a.checkbox('Pack',True,key=prefix+k+'keep')
+            name=b.selectbox('Product',choices,key=prefix+k+'name')
+            color=c.selectbox('Colour',colors,index=0 if k in ['top','active'] else 1 if k in ['pants','shorts','warm'] else 2,key=prefix+k+'color'+palette+repr(colors))
+            if k not in OWN: st.markdown('[Explore product at lululemon](https://shop.lululemon.com/search?Ntt='+quote_plus(name)+')')
+            else: st.caption('From your own wardrobe')
+            if keep:
+                selected[k]=f'{name} in colour {color}'
+                with st.expander('Optional actual product reference photo'):
+                    upload=st.file_uploader('Upload an authorized product photo',type=['jpg','jpeg','png','webp'],key=prefix+k+'ref'+name+color)
+                    if upload: refs[k]=upload
 approved={}
 st.subheader('03 / Looks for every move')
 for act,keys in outfits.items():
@@ -120,13 +123,11 @@ a,b,c=st.columns(3); a.metric('Complete looks',len(approved)); b.metric('Selecte
 if weight>{'Personal item':4,'Carry-on':7,'Checked luggage':20}[bag]: st.warning('Above illustrative packing target. Consider laundry or larger baggage.')
 st.caption('Weights are estimates, not airline allowances or guarantees of fit.')
 st.subheader('04 / Picture yourself there')
-mode=st.radio('Visualization',['Premium flat lay','Studio model','Destination editorial','Try it on me — studio','Try it on me — destination'])
+modes=['Premium flat lay','Studio model','Destination editorial','Try it on me — studio','Try it on me — destination']
+mode=st.radio('Visualization',modes,index=4 if photo else 2,key=prefix+'mode'+str(bool(photo)))
 personal=mode.startswith('Try it')
-photo=None; consent=False
-if personal:
-    photo=st.file_uploader('Upload a full-body photo of yourself',type=['jpg','jpeg','png','webp'],key=prefix+'person')
-    consent=st.checkbox('I am an adult, this is my own photo, and I consent to sending it to Ideogram. Source images may be saved to the API account.')
-    st.caption('Use a clothed, well-lit photo. AI may change your appearance; this is not a sizing or fit prediction.')
+if personal and not photo: st.info('Open See yourself there beside the trip planner to upload your photo.')
+if not personal: photo=None
 scene=st.text_input('Specific setting (optional)',placeholder='e.g. a sunny street in Lisbon',max_chars=160) if 'destination' in mode.lower() else ''
 looks=st.multiselect('Outfits to generate',list(approved),default=list(approved)[:2],key=prefix+'looks'+repr(list(approved)))
 access=str(st.secrets.get('DEMO_PASSWORD',os.getenv('DEMO_PASSWORD','')))
@@ -182,9 +183,9 @@ if st.session_state.get('gallery'):
             st.download_button('Download look',img,f'lulugo-{i+1}.png',mime='image/png',key=f'dl{i}')
     if st.button('Clear generated images'): st.session_state.gallery={}; st.rerun()
 st.caption('AI previews may change garment details and personal appearance. Product references are optional; only upload images you have permission to use.')
-st.subheader('05 / Pack with purpose')
-for i,(name,q,w) in enumerate(packing): st.checkbox(f'{q} × {name}',key=prefix+f'pack{i}'+name)
-st.download_button('Download packing list','\n'.join([f'LuluGo — {destination}']+[f'{q} x {n}' for n,q,w in packing]+['','Outfits:']+[act+': '+', '.join(selected[k] for k in keys) for act,keys in approved.items()]),'lulugo-packing.txt')
+with st.expander('Packing checklist'):
+    for i,(name,q,w) in enumerate(packing): st.checkbox(f'{q} × {name}',key=prefix+f'pack{i}'+name)
+    st.download_button('Download packing list','\n'.join([f'LuluGo — {destination}']+[f'{q} x {n}' for n,q,w in packing]+['','Outfits:']+[act+': '+', '.join(selected[k] for k in keys) for act,keys in approved.items()]),'lulugo-packing.txt')
 
 st.divider()
 st.caption('LuluGo · Independent travel styling concept · Powered by Ideogram. No official brand affiliation.')
