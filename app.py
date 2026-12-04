@@ -9,6 +9,8 @@ st.set_page_config(page_title='LuluGo | See yourself there', layout='wide')
 st.markdown('''<style>
 .block-container{max-width:1120px;padding:1.4rem 1.2rem 2rem} h1{letter-spacing:-.045em;line-height:1.05} [data-testid="stForm"]{border:0;padding:0} .stFormSubmitButton button{min-height:48px;font-weight:700} .hero{width:100%;height:clamp(280px,55vh,510px);object-fit:cover;border-radius:4px} @media(max-width:700px){.hero{height:200px}.block-container{padding:1rem!important}[data-testid="stHorizontalBlock"]{flex-wrap:wrap}[data-testid="stColumn"]{min-width: min(100%,260px)!important}}
 .campaign{position:relative;overflow:hidden;border-radius:4px;background:#e8e2d8}.campaign .hero{display:block;height:clamp(340px,65vh,650px);object-position:center 42%;margin:0}.campaign.result .hero{object-fit:contain;background:#f4f1ed}.campaign-copy{position:absolute;bottom:0;left:0;right:0;padding:42px 24px 24px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:white}.campaign-copy strong{font-size:clamp(24px,3vw,42px);line-height:1.1;display:block;letter-spacing:-.04em}.campaign-copy small{font-size:12px;letter-spacing:.13em}.loading-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(22,20,18,.72);color:white;padding:24px;backdrop-filter:blur(5px)}.loading-ring{width:48px;height:48px;border:3px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1.1s linear infinite;margin-bottom:20px}@keyframes spin{to{transform:rotate(360deg)}}.loading-cover strong{font-size:26px;line-height:1.15}.loading-cover p{font-size:14px;margin-top:12px}@media(max-width:700px){.campaign .hero{height:340px}.campaign.result .hero{height:auto;max-height:70vh}}@media(prefers-reduced-motion:reduce){.loading-ring{animation:none}}
+
+.campaign .hero{object-fit:contain;background:#f4f1ed}.campaign.inspiration .hero{height:auto;aspect-ratio:3/2;object-fit:contain}.campaign.inspiration .campaign-zoom[open] .hero{aspect-ratio:auto;height:auto}.campaign-zoom{margin:0}.campaign-zoom summary{display:block;cursor:zoom-in;list-style:none;position:relative}.campaign-zoom summary::-webkit-details-marker{display:none}.campaign-zoom summary:focus-visible{outline:3px solid #D31334;outline-offset:2px}.campaign-zoom .zoom-hint{position:absolute;right:12px;bottom:12px;background:rgba(20,20,20,.75);color:white;border-radius:20px;padding:6px 12px;font-size:12px}.campaign-zoom[open] summary{cursor:zoom-out;overflow:auto;max-height:75vh}.campaign-zoom[open] .hero{width:180%;max-width:none;height:auto;max-height:none;object-fit:initial}.campaign-zoom[open] .zoom-hint{display:none}.zoom-note{font-size:12px;padding:6px 10px;color:#444;background:#f4f1ed}.campaign-zoom:not([open]) .zoom-note{display:none}
 </style>''',unsafe_allow_html=True)
 st.markdown('**lulugo.** &nbsp; | &nbsp; THE TRAVEL EDIT')
 CAT={
@@ -22,10 +24,13 @@ def render_campaign(slot, state='hero', image=None, place=''):
     picture=f'<img class="hero" alt="Travel styling preview" src="data:{mime};base64,{base64.b64encode(raw).decode()}">' if raw else '<div class="hero"></div>'
     overlay=''
     if state=='hero':
-        overlay='<div class="campaign-copy"><small>THE TRAVEL EDIT</small><strong>Made for wherever<br>life takes you.</strong></div>'
+        overlay='' # Campaign headline is already embedded in the new hero photograph.
     elif state=='loading':
         overlay='<div class="loading-cover" role="status"><div class="loading-ring"></div><strong>Your next adventure<br>is taking shape.</strong><p>Styling your lululemon look for '+html.escape(place)+'.<br>Creating your high-quality image may take a few minutes.</p></div>'
-    slot.markdown(f'<div class="campaign {state}">{picture}{overlay}</div>',unsafe_allow_html=True)
+    if state != 'loading' and raw:
+        picture = f'<details class="campaign-zoom"><summary aria-label="Zoom image">{picture}<span class="zoom-hint">＋ Zoom image</span></summary><div class="zoom-note">Scroll to explore the enlarged image. Click the image again to close.</div></details>'
+    css_state = "inspiration" if state == "hero" else state
+    slot.markdown(f'<div class="campaign {css_state}">{picture}{overlay}</div>',unsafe_allow_html=True)
 
 left,right=st.columns(2,gap='large')
 with left:
