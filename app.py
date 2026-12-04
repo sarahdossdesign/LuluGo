@@ -97,7 +97,7 @@ if 'trip' in st.session_state:
                             'rendering_speed':'QUALITY',
                             'aspect_ratio':'4x5',
                             'magic_prompt':'OFF'
-                            'style_type':'REALISTIC'
+                            'style_type':'REALISTIC',
                         },
                         timeout=100
                     )
