@@ -76,18 +76,40 @@ if 'trip' in st.session_state:
     api_key=str(st.secrets.get('IDEOGRAM_API_KEY',os.getenv('IDEOGRAM_API_KEY','')))
     entered=st.text_input('Demo access code',type='password') if access else ''
     if st.button('Generate outfit image',type='primary'):
-        if not access: st.error('Demo password missing from Streamlit Secrets.')
-        elif not hmac.compare_digest(entered.encode(),access.encode()): st.error('Incorrect demo password. Please try again.')
-        elif not api_key: st.error('Configure IDEOGRAM_API_KEY in app secrets.')
-        elif st.session_state.get('image_count',0)>=5: st.warning('Five image limit reached for this session.')
+        if not access:
+            st.error('Demo password missing from Streamlit Secrets.')
+        elif not hmac.compare_digest(entered.encode(),access.encode()):
+            st.error('Incorrect demo password. Please try again.')
+        elif not api_key:
+            st.error('Configure IDEOGRAM_API_KEY in app secrets.')
+        elif st.session_state.get('image_count',0)>=5:
+            st.warning('Five image limit reached for this session.')
         else:
             prompt=f'Premium athletic travel editorial fashion flat lay, lululemon-inspired, {presentation}, {style} aesthetic, for {act} in {destination}, {climate} climate. Show exactly these garments: '+', '.join(items[k] for k in outfits[act])+'. Clean light background, realistic fabrics, no text, no additional garments.'
-            try: 
+            try:
+                with st.spinner('Creating your outfit…'):
                     st.session_state.image_count=st.session_state.get('image_count',0)+1
-headers={'Api-Key':api_key}
-                    if r.status_code!=200: st.error(f'Ideogram returned HTTP {r.status_code}. Check API credits, key and availability.')
+                    r=requests.post(
+                        'https://api.ideogram.ai/v1/ideogram-v3/generate',
+                        headers={'Api-Key':api_key},
+                        data={
+                            'prompt':prompt,
+                            'rendering_speed':'TURBO',
+                            'aspect_ratio':'4x5',
+                            'magic_prompt':'OFF'
+                        },
+                        timeout=100
+                    )
+                    if r.status_code!=200:
+                        st.error(f'Ideogram returned HTTP {r.status_code}. Check API credits, key and availability.')
                     else:
-                        url=r.json()['data'][0]['url']; img=requests.get(url,timeout=30); img.raise_for_status(); st.session_state.visual=(act,img.content)
-            except (requests.RequestException,KeyError,IndexError,ValueError): st.error('Image generation or download failed. Please try again later.')
+                        url=r.json()['data'][0]['url']
+                        img=requests.get(url,timeout=30)
+                        img.raise_for_status()
+                        st.session_state.visual=(act,img.content)
+            except (requests.RequestException,KeyError,IndexError,ValueError):
+                st.error('Image generation or download failed. Please try again later.')
     if 'visual' in st.session_state:
-        label,img=st.session_state.visual; st.image(img,caption=label,width=420); st.download_button('Download outfit image',img,'lulugo-outfit.png')
+        label,img=st.session_state.visual
+        st.image(img,caption=label,width=420)
+        st.download_button('Download outfit image',img,'lulugo-outfit.png')
