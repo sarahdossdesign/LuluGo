@@ -1,5 +1,5 @@
 import streamlit as st
-import requests, hmac, os, base64
+import requests, hmac, os, base64, html
 from pathlib import Path
 from io import BytesIO
 from PIL import Image, ImageOps
@@ -8,18 +8,32 @@ from urllib.parse import quote_plus
 st.set_page_config(page_title='LuluGo | See yourself there', layout='wide')
 st.markdown('''<style>
 .block-container{max-width:1120px;padding:1.4rem 1.2rem 2rem} h1{letter-spacing:-.045em;line-height:1.05} [data-testid="stForm"]{border:0;padding:0} .stFormSubmitButton button{min-height:48px;font-weight:700} .hero{width:100%;height:clamp(280px,55vh,510px);object-fit:cover;border-radius:4px} @media(max-width:700px){.hero{height:200px}.block-container{padding:1rem!important}[data-testid="stHorizontalBlock"]{flex-wrap:wrap}[data-testid="stColumn"]{min-width: min(100%,260px)!important}}
+.campaign{position:relative;overflow:hidden;border-radius:4px;background:#e8e2d8}.campaign .hero{display:block;height:clamp(340px,65vh,650px);object-position:center 42%;margin:0}.campaign.result .hero{object-fit:contain;background:#f4f1ed}.campaign-copy{position:absolute;bottom:0;left:0;right:0;padding:42px 24px 24px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:white}.campaign-copy strong{font-size:clamp(24px,3vw,42px);line-height:1.1;display:block;letter-spacing:-.04em}.campaign-copy small{font-size:12px;letter-spacing:.13em}.loading-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(22,20,18,.72);color:white;padding:24px;backdrop-filter:blur(5px)}.loading-ring{width:48px;height:48px;border:3px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1.1s linear infinite;margin-bottom:20px}@keyframes spin{to{transform:rotate(360deg)}}.loading-cover strong{font-size:26px;line-height:1.15}.loading-cover p{font-size:14px;margin-top:12px}@media(max-width:700px){.campaign .hero{height:340px}.campaign.result .hero{height:auto;max-height:70vh}}@media(prefers-reduced-motion:reduce){.loading-ring{animation:none}}
 </style>''',unsafe_allow_html=True)
 st.markdown('**lulugo.** &nbsp; | &nbsp; THE TRAVEL EDIT')
 CAT={
 'Womenswear':{'Explore':('Align Tank Top','Dance Studio Mid-Rise Pant','Cityverse Sneaker'),'Travel':('Define Jacket Nulu','Align High-Rise Pant','Cityverse Sneaker'),'Yoga':('Align Tank Top','Align High-Rise Pant'),'Run':('Swiftly Tech Short-Sleeve Shirt','Hotty Hot High-Rise Short','Blissfeel Running Shoe'),'Relax':('Scuba Oversized Half-Zip Hoodie','Groove High-Rise Flared Pant','Cityverse Sneaker')},
 'Menswear':{'Explore':('Fundamental T-Shirt','ABC Classic-Fit Trouser','Cityverse Sneaker'),'Travel':('Sojourn Jacket','ABC Jogger','Cityverse Sneaker'),'Yoga':('License to Train Tank','Pace Breaker Short'),'Run':('Metal Vent Tech Short-Sleeve Shirt','Pace Breaker Short','Beyondfeel Running Shoe'),'Relax':('Steady State Hoodie','ABC Jogger','Cityverse Sneaker')}}
 PALETTES={'Neutrals':'black, ivory and taupe','Coastal':'white and navy','Earth tones':'olive, brown and cream','Monochrome':'black and charcoal','Colour pop':'navy and vivid blue'}
+def render_campaign(slot, state='hero', image=None, place=''):
+    asset=Path(__file__).with_name('hero.jpg')
+    raw=image if image is not None else (asset.read_bytes() if asset.exists() else None)
+    mime='image/png' if raw and raw.startswith(b'\x89PNG') else 'image/webp' if raw and raw.startswith(b'RIFF') else 'image/jpeg'
+    picture=f'<img class="hero" alt="Travel styling preview" src="data:{mime};base64,{base64.b64encode(raw).decode()}">' if raw else '<div class="hero"></div>'
+    overlay=''
+    if state=='hero':
+        overlay='<div class="campaign-copy"><small>THE TRAVEL EDIT</small><strong>Made for wherever<br>life takes you.</strong></div>'
+    elif state=='loading':
+        overlay='<div class="loading-cover" role="status"><div class="loading-ring"></div><strong>Your next adventure<br>is taking shape.</strong><p>Styling your lululemon look for '+html.escape(place)+'.<br>Creating your high-quality image may take a few minutes.</p></div>'
+    slot.markdown(f'<div class="campaign {state}">{picture}{overlay}</div>',unsafe_allow_html=True)
+
 left,right=st.columns(2,gap='large')
 with left:
-    asset=Path(__file__).with_name('hero.jpg')
-    if asset.exists():
-        st.markdown('<img class="hero" alt="Illustrative travel styling campaign" src="data:image/jpeg;base64,'+base64.b64encode(asset.read_bytes()).decode()+'">',unsafe_allow_html=True)
-    st.caption('Pack less. Experience more. · Powered by Ideogram')
+    visual=st.empty()
+    details=st.container()
+    previous=st.session_state.get('result')
+    if previous: render_campaign(visual,'result',previous[0],previous[1])
+    else: render_campaign(visual)
 with right:
     st.title('See yourself there.')
     st.write('Your destination. Your lululemon wardrobe. You.')
@@ -52,7 +66,6 @@ def generate(source,prompt,key):
         out=BytesIO(); im.verify(); return response.content
 
 if submitted:
-    st.session_state.pop('result',None)
     access,key=secret('DEMO_PASSWORD'),secret('IDEOGRAM_API_KEY')
     if not destination.strip() or not photo or not consent: st.error('Enter your destination, upload your photo and confirm consent.')
     elif not access or not hmac.compare_digest(entered.encode(),access.encode()): st.error('Enter the correct demo access code.')
@@ -65,21 +78,24 @@ if submitted:
                 im=ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((2400,2400)); buf=BytesIO(); im.save(buf,'JPEG',quality=97,subsampling=0); source=buf.getvalue()
             pieces=CAT[category][activity]
             prompt=f'Photorealistic full-body premium travel fashion editorial of the SAME adult person from the supplied source and character reference photograph, in {destination}. Preserve their recognizable face, hair, skin tone, age and natural body proportions. Replace their existing outfit entirely with these lululemon products only: '+', '.join(pieces)+f'. Coordinated palette: {PALETTES[palette]}. Activity: {activity}. Recognizable destination scenery, realistic fabric weave and seams, natural skin texture, sharp eyes, accurate anatomy, premium fashion campaign photography, soft natural daylight, full-body head-to-toe editorial composition. No other brands, no additional visible garments or accessories, no invented logos. For yoga show bare feet. Keep the face clearly visible.'
-            with st.spinner('Creating your personal travel look…'):
-                result=generate(source,prompt,key)
+            render_campaign(visual,'loading',place=destination)
+            result=generate(source,prompt,key)
             st.session_state.count=st.session_state.get('count',0)+1
             st.session_state.result=(result,destination,pieces)
         except RuntimeError as e: st.error(str(e))
         except (ValueError,OSError,KeyError,IndexError,requests.RequestException): st.error('Could not complete the image. Check your photo format or connection and try again.')
-if 'result' in st.session_state:
-    result,place,pieces=st.session_state.result
-    st.subheader(f'You in {place}')
-    a,b=st.columns([3,2])
-    a.image(result,use_container_width=True)
-    with b:
-        st.markdown('**Shop the look**')
+# Restore the previous image on failure; replace the hero on success.
+with details:
+    if 'result' in st.session_state:
+        result,place,pieces=st.session_state.result
+        render_campaign(visual,'result',result,place)
+        st.markdown('**Your look in '+html.escape(place)+'**')
+        st.caption('Shop the look · '+' · '.join(pieces))
         for name in pieces:
             st.markdown(f'[{name}](https://shop.lululemon.com/search?Ntt={quote_plus(name)})')
-        st.download_button('Save my look',result,'lulugo-my-look.png' if result.startswith(b'\x89PNG') else 'lulugo-my-look.webp' if result.startswith(b'RIFF') else 'lulugo-my-look.jpg','image/png' if result.startswith(b'\x89PNG') else 'image/webp' if result.startswith(b'RIFF') else 'image/jpeg')
+        st.download_button('Save my look',result,'lulugo-my-look.png' if result.startswith(b'\x89PNG') else 'lulugo-my-look.webp' if result.startswith(b'RIFF') else 'lulugo-my-look.jpg','image/png' if result.startswith(b'\x89PNG') else 'image/webp' if result.startswith(b'RIFF') else 'image/jpeg',use_container_width=True)
         if st.button('Clear my look'): st.session_state.pop('result',None); st.rerun()
+    else:
+        render_campaign(visual)
+        st.caption('Pack less. Experience more. · Powered by Ideogram')
 st.caption('Independent concept. AI styling preview, not a fit guarantee. Product families are curated; colours, availability and garment details are not verified live. Links open product searches.')
