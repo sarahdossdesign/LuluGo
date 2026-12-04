@@ -72,9 +72,10 @@ if 'trip' in st.session_state:
     st.subheader('Ideogram lookbook')
     act=st.selectbox('Choose an activity to visualize',list(outfits))
     st.caption('One paid API image per click. AI visualizations, not verified lululemon product photographs. Colours and availability are illustrative.')
-    access=os.getenv('DEMO_PASSWORD','')
+        access=str(st.secrets.get('DEMO_PASSWORD',''))
     entered=st.text_input('Demo access code',type='password') if access else ''
-    if st.button('Generate outfit image',type='primary'):
+           if not access: st.error('Demo password missing from Streamlit Secrets.')
+        elif entered != access: st.error('Incorrect demo password. Please try again.')
         if not access or not hmac.compare_digest(entered,access): st.error('Image generation requires the owner’s demo access code. Configure DEMO_PASSWORD in app secrets.')
         elif not os.getenv('IDEOGRAM_API_KEY'): st.error('Configure IDEOGRAM_API_KEY in app secrets.')
         elif st.session_state.get('image_count',0)>=5: st.warning('Five image limit reached for this session.')
